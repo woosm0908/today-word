@@ -116,6 +116,7 @@ label.f{display:block;font-size:14px;color:var(--dim);font-weight:600;margin:14p
 .answer{text-align:center;margin:6px 0 4px}.answer b{font-size:32px;font-weight:800}
 .answer .chips{justify-content:center}
 .sm{font-size:13px;color:var(--dim)}
+.rmsg{padding:4px 0 6px;justify-content:center}.rmsg .tx{font-size:15.5px;padding:9px 13px}
 .dict{display:block;text-align:center;color:#9cc5ff;font-size:14.5px;margin:2px 0 12px}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
@@ -178,6 +179,10 @@ label.f{display:block;font-size:14px;color:var(--dim);font-weight:600;margin:14p
     <input class="in" id="mName" maxlength="10" placeholder="예: 민지" autocomplete="off">
     <label class="f" for="mMsg">한마디 힌트 <span class="sm">(선택)</span></label>
     <input class="in" id="mMsg" maxlength="40" placeholder="예: 먹는 거 아님" autocomplete="off">
+    <label class="f" for="mWin">맞힌 사람에게 축하 한마디 <span class="sm">(안 쓰면 기본 문구)</span></label>
+    <input class="in" id="mWin" maxlength="40" autocomplete="off">
+    <label class="f" for="mLose">못 맞힌 사람 놀리기 <span class="sm">(안 쓰면 기본 문구)</span></label>
+    <input class="in" id="mLose" maxlength="40" autocomplete="off">
     <div style="height:16px"></div>
     <button class="big y" id="mGo" style="width:100%" disabled>문제 만들기</button>
   </div>
@@ -222,6 +227,7 @@ label.f{display:block;font-size:14px;color:var(--dim);font-weight:600;margin:14p
   <h2 id="rHead"></h2>
   <div class="answer"><b id="rWord"></b><div class="chips" id="rChips"></div></div>
   <a class="dict" id="rDict" target="_blank" rel="noopener">표준국어대사전에서 뜻 보기 ›</a>
+  <div class="bubble rmsg" id="rMsg" hidden><div class="av" id="rAv"></div><div><div class="nm" id="rNm"></div><div class="tx" id="rTx"></div></div></div>
   <div class="emoji" id="rGrid"></div>
   <div class="btns"><button class="big y" id="rCopy">결과 복사하기</button><button class="big" id="rMake">나도 문제 내기</button></div>
 </div>
@@ -270,7 +276,8 @@ const KEY=[...new TextEncoder().encode('ssregitong')];
 const mask=(b,i)=>b^KEY[i%KEY.length]^((i*73+29)&255);
 function makeCode(p){
   const te=new TextEncoder(),lp=s=>{const b=[...te.encode(s)];return [b.length,...b];};
-  const body=[p.t,...lp(p.w),...lp(p.n||''),...lp(p.h||'')].map((b,i)=>mask(b,i));
+  const extra=p.c||p.l?[...lp(p.c||''),...lp(p.l||'')]:[];/* 축하·놀리기 문구는 뒤에 덧붙임 → 예전 코드도 그대로 읽힘 */
+  const body=[p.t,...lp(p.w),...lp(p.n||''),...lp(p.h||''),...extra].map((b,i)=>mask(b,i));
   const sum=body.reduce((a,b)=>(a+b)%251,0);
   let x=0n;for(const b of [1,...body,sum])x=x*256n+BigInt(b);
   let s='';while(x>0n){s=B62[Number(x%62n)]+s;x/=62n;}
@@ -286,6 +293,7 @@ function readCode(s){
     const d=body.map((v,i)=>mask(v,i)),td=new TextDecoder('utf-8',{fatal:true});let i=1;
     const rd=()=>{const n=d[i++];const v=td.decode(new Uint8Array(d.slice(i,i+n)));i+=n;if(i>d.length)throw 0;return v;};
     const p={t:d[0],w:rd(),n:rd(),h:rd()};
+    p.c=i<d.length?rd():'';p.l=i<d.length?rd():'';
     if(p.t<3||p.t>8||!p.w||![...p.w].every(isSyl))return null;
     const n=jamo(p.w).length;if(n<4||n>8)return null;
     return p;
@@ -348,8 +356,10 @@ $('recent').addEventListener('click',e=>{
 
 /* ---------- 문제 내기 ---------- */
 let tries=5;
+const WIN_MSG='오~ 맞혔네? 제법인데! 인정해 줄게',LOSE_MSG='이걸 못 맞혀? ㅋㅋㅋ 다음엔 분발하자~';
+$('mWin').placeholder=WIN_MSG;$('mLose').placeholder=LOSE_MSG;
 function prepMake(){
-  $('makeForm').hidden=false;$('makeDone').hidden=true;$('mWord').value='';$('mMsg').value='';
+  $('makeForm').hidden=false;$('makeDone').hidden=true;$('mWord').value='';$('mMsg').value='';$('mWin').value='';$('mLose').value='';
   $('mName').value=load('name','');tries=5;$('tOut').textContent='5번';checkWord();setTimeout(()=>$('mWord').focus(),230);
 }
 function checkWord(){
@@ -370,7 +380,7 @@ $('tMinus').onclick=()=>{tries=Math.max(3,tries-1);$('tOut').textContent=tries+'
 $('tPlus').onclick=()=>{tries=Math.min(8,tries+1);$('tOut').textContent=tries+'번';};
 $('mGo').onclick=()=>{
   if(!checkWord())return;
-  const p={t:tries,w:$('mWord').value.trim(),n:$('mName').value.trim(),h:$('mMsg').value.trim()};
+  const p={t:tries,w:$('mWord').value.trim(),n:$('mName').value.trim(),h:$('mMsg').value.trim(),c:$('mWin').value.trim(),l:$('mLose').value.trim()};
   save('name',p.n);const code=makeCode(p);
   const made=load('made',[]).filter(m=>m.c!==code);made.unshift({c:code,w:p.w,n:jamo(p.w).length,t:p.t});save('made',made.slice(0,20));
   showMade(code,p);renderRecent();
@@ -475,6 +485,8 @@ function fillResult(){
   else $('rHead').textContent=won?`${G.guesses.length}번 만에 맞혔어요`:'아쉬워요';
   $('rWord').textContent=G.done?G.p.w:'?';
   $('rChips').innerHTML=G.done?G.ans.map(j=>`<div class="chip correct">${j}</div>`).join(''):'';
+  $('rMsg').hidden=!G.done;
+  if(G.done){$('rAv').textContent=(G.p.n||'?')[0];$('rNm').textContent=G.p.n||'출제자';$('rTx').textContent=won?(G.p.c||WIN_MSG):(G.p.l||LOSE_MSG);}
   $('rDict').hidden=!G.done;$('rDict').href='https://stdict.korean.go.kr/search/searchResult.do?searchKeyword='+encodeURIComponent(G.p.w);
   $('rGrid').innerHTML=G.marks.map(m=>`<div class="mr">${m.map(x=>`<i class="${x}"></i>`).join('')}</div>`).join('');
   $('rCopy').hidden=!G.done;
