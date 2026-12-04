@@ -6,7 +6,8 @@
 - 자모를 한 칸씩(쌍자음·복합모음·겹받침은 기본 자모로 풀어서) 세어 MIN~MAX칸만 남긴다.
 - 기본 자모 24개를 a~x 한 글자로 바꾸고, 칸 수별로 정렬해 이어 붙인다(고정 폭 -> 이분 탐색).
 """
-import re, sys, json, collections
+import re, sys, json, collections, csv
+csv.field_size_limit(10**7)
 
 MIN, MAX = 4, 8
 CHO = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ']
@@ -35,13 +36,12 @@ GRAMMAR = re.compile(r"(어미|조사|접사)\.?\s*$|^\(?\s*(어미|조사)")
 
 def main(src, out):
     good, seen = set(), set()
-    line_re = re.compile(r'^"(.*?)" "(.*)"$')
-    with open(src, encoding='utf-8') as f:
-        for line in f:
-            m = line_re.match(line.rstrip('\n'))
-            if not m or m.group(1) == 'word':
+    # 뜻풀이가 여러 줄에 걸친 항목이 많아서(예: 깻-잎, 코뿔-소) 줄 단위가 아니라 CSV로 읽는다.
+    with open(src, encoding='utf-8', newline='') as f:
+        for row in csv.reader(f, delimiter=' ', quotechar='"'):
+            if len(row) < 2 or row[0] == 'word':
                 continue
-            raw, d = m.group(1), m.group(2).strip()
+            raw, d = row[0].strip(), ' '.join(row[1:]).strip()
             if raw.startswith('-') or raw.endswith('-') or '^' in raw or ' ' in raw:
                 continue
             w = raw.replace('-', '')
@@ -63,7 +63,7 @@ def main(src, out):
     print('headwords seen', len(seen), 'kept', len(good))
     for n, s in sorted(by_len.items()):
         print(n, '칸', len(s))
-    for t in ['시민', '전세', '대응', '사과', '닭', '꽃', '마가담', '무색', '서약', '바다', '사랑', '컴퓨터', '하늘']:
+    for t in ['시민', '전세', '대응', '사과', '닭', '꽃', '마가담', '무색', '서약', '바다', '사랑', '컴퓨터', '하늘', '깻잎', '코뿔소']:
         print(t, jamo(t), t in good)
 
 if __name__ == '__main__':
